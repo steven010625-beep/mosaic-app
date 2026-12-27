@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d2022">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>照片馬賽克</title>
+<style>
+:root{--bg:#141617;--panel:#1d2022;--raise:#2a2e31;--line:#383d41;--text:#eceeef;--dim:#a3abb0;--accent:#ffc145;--ink:#231a05;--tint:rgba(255,193,69,.13)}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,input,select{font:inherit;color:inherit}
+button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--raise);cursor:pointer;white-space:nowrap}
+@media(hover:hover){button:hover:not(:disabled,.primary,[aria-pressed=true]){border-color:var(--dim)}}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic .fill{fill:currentColor;stroke:none}
+header button{display:flex;align-items:center;justify-content:center;gap:6px}
+header button.icon{width:44px;padding:0}
+.short{display:none}
+/* 還沒選照片：只留中間的「選擇照片」 */
+.empty header button,.empty aside{display:none}
+/* 按下的回饋：按鈕只變暗不縮小，否則點在邊緣時會滑出按鈕而沒反應 */
+button,.opts span{transition:transform .1s,filter .1s}
+button:active:not(:disabled),.opts label:active span{filter:brightness(.75)}
+.opts label:active span{transform:scale(.95)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+h1{font-size:17px;margin-right:auto;padding-right:12px;white-space:nowrap}
+main{flex:1;display:flex;min-height:0}
+#stage{flex:1;min-width:0;position:relative}
+#scroll{position:absolute;inset:0;overflow:auto;display:flex}
+#wrap{margin:auto;flex:none;padding:16px}
+#view{display:block;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#666 0 25%,#888 0 50%) 0 0/20px 20px}
+#view.brush{cursor:none}
+#ring{position:fixed;border:2px solid #fff;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none}
+#empty{position:absolute;inset:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;border:2px dashed var(--line);border-radius:14px;padding:20px}
+#empty h2{font-size:22px}
+#empty p{color:var(--dim)}
+#open2{min-height:60px;padding:0 44px;margin-top:8px;font-size:19px;border-radius:12px}
+#stage.drop #empty{border-color:var(--accent)}
+#zoom{position:absolute;right:14px;bottom:14px;display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:10px}
+#zoom button{border:0;min-width:40px;padding:0 8px;font-variant-numeric:tabular-nums}
+aside{width:288px;padding:18px;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;gap:20px}
+fieldset{border:0;padding:0;min-width:0}
+legend,.lab{font-size:14px;color:var(--dim);margin-bottom:8px;padding:0}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.opts label{position:relative;cursor:pointer}
+.opts input{position:absolute;opacity:0}
+.opts span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 4px;border:1px solid var(--line);border-radius:8px;background:var(--raise);white-space:nowrap}
+.opts input:checked+span,#pick[aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+.opts .restore{grid-column:1/-1;margin-top:6px}
+#grainStyles{grid-template-columns:repeat(3,1fr)}
+.opts input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.lab{display:flex;justify-content:space-between}
+.lab output{color:var(--text);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);height:28px;display:block}
+input[type=color]{width:100%;height:42px;border:1px solid var(--line);border-radius:8px;background:var(--raise);padding:4px}
+.row{display:flex;gap:8px}
+.row input{flex:1;min-width:48px}
+#pick{min-height:42px}
+.note{font-size:13px;color:var(--dim)}
+.pair{display:flex;flex-direction:column;gap:20px}
+#grainBox{border-top:1px solid var(--line);padding-top:18px}
+#grainBox legend{float:left;width:100%;color:var(--text);margin-bottom:12px}
+#grainStyles{clear:both}
+#grainOpts{margin-top:16px}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--text);color:#141617;padding:10px 16px;border-radius:8px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media(max-width:760px){
+ main{flex-direction:column}
+ body:not(.empty) h1{display:none}
+ header{padding-inline:12px;gap:6px}
+ header button{padding:0 10px}
+ .long{display:none}
+ .short{display:inline}
+ #open{margin-right:auto}
+ aside{width:auto;border-left:0;border-top:1px solid var(--line);padding:10px 12px max(10px,env(safe-area-inset-bottom));gap:8px;max-height:46dvh}
+ .opts{grid-template-columns:repeat(4,1fr);gap:4px}
+ #effects{grid-template-columns:repeat(4,1fr) 5px 1fr}
+ #effects span{flex-direction:column;gap:3px;min-height:52px;padding:0;font-size:13px;line-height:1.2}
+ .opts .restore{grid-column:6;margin:0}
+ .restore::before{content:"";position:absolute;left:-7px;top:8px;bottom:8px;width:1px;background:var(--dim)}
+ legend,#grainBox legend{position:absolute;float:none;margin:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .lab{margin-bottom:0}
+ .pair{flex-direction:row;gap:16px}
+ .pair>*{flex:1 1 0;min-width:0}
+ .pair>#colorBox{flex:none}
+ #grainBox{padding-top:8px}
+ #grainOpts{margin-top:8px}
+ .note{font-size:12px}
+}
+@media(max-width:760px),(pointer:coarse){
+ button,.opts span,#pick,input[type=color]{min-height:44px}
+ #zoom button{min-width:44px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.opts label:active span{transform:none}}
+</style>
+</head>
+<body class="empty">
+<header>
+ <h1>照片馬賽克</h1>
+ <button id="open">開啟照片</button>
+ <button id="undo" class="icon" aria-label="復原" title="復原（⌘/Ctrl+Z）" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button>
+ <button id="redo" class="icon" aria-label="重做" title="重做（⌘/Ctrl+Shift+Z）" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4"/></svg></button>
+ <button id="compare" aria-label="按住看原圖" title="按住看原圖" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="long">按住看原圖</span><span class="short">原圖</span></button>
+ <button id="save" class="primary" disabled>儲存</button>
+</header>
+<main>
+ <div id="stage">
+  <div id="scroll"><div id="wrap" hidden><canvas id="view"></canvas></div></div>
+  <div id="empty">
+   <h2>選一張照片開始</h2>
+   <p>也可以把照片拖進來，或直接貼上截圖。<br>照片只在這台裝置上處理，不會上傳。</p>
+   <button id="open2" class="primary">選擇照片</button>
+  </div>
+  <div id="zoom" hidden><button id="zout" aria-label="縮小" title="縮小">−</button><button id="zfit" title="符合視窗">100%</button><button id="zin" aria-label="放大" title="放大">＋</button></div>
+ </div>
+ <aside>
+  <fieldset><legend>模糊工具</legend><div class="opts" id="effects">
+   <label><input type="radio" name="effect" value="mosaic" checked><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 4h5.300v5.300H4zM14.700 4H20v5.300h-5.300zM9.300 9.300h5.400v5.400H9.300zM4 14.700h5.300V20H4zM14.700 14.700H20V20h-5.300z"/><rect x="4" y="4" width="16" height="16"/></svg>馬賽克</span></label>
+   <label><input type="radio" name="effect" value="blur"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6.500 6.600 6.500 11a6.500 6.500 0 0 1-13 0C5.500 9.600 12 3 12 3z"/></svg>柔焦模糊</span></label>
+   <label><input type="radio" name="effect" value="frost"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 12 4-4M8 16l8-8M12 16l4-4"/></svg>毛玻璃</span></label>
+   <label><input type="radio" name="effect" value="solid"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect class="fill" x="4" y="6" width="16" height="12" rx="2"/></svg>純色遮蓋</span></label>
+   <label class="restore"><input type="radio" name="effect" value="restore"><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.300-4.300c-1-1-1-2.500 0-3.400l9.600-9.600c1-1 2.500-1 3.400 0l5.600 5.600c1 1 1 2.500 0 3.400L13 21M22 21H7M5 11l9 9"/></svg>擦除還原</span></label>
+  </div></fieldset>
+  <fieldset><legend>選取方式</legend><div class="opts">
+   <label><input type="radio" name="shape" value="brush" checked><span>筆刷塗抹</span></label>
+   <label><input type="radio" name="shape" value="rect"><span>方框</span></label>
+   <label><input type="radio" name="shape" value="ellipse"><span>橢圓</span></label>
+   <label><input type="radio" name="shape" value="lasso"><span>自由圈選</span></label>
+  </div></fieldset>
+  <div class="pair" id="toolOpts">
+  <div id="strengthBox"><label class="lab" for="strength">模糊強度<output id="strengthOut"></output></label><input type="range" id="strength" min="3" max="100" value="25"></div>
+  <div id="colorBox" hidden><label class="lab" for="color">遮蓋顏色</label><div class="row"><input type="color" id="color" value="#000000"><button id="pick" type="button" aria-pressed="false" disabled>從照片取色</button></div></div>
+  <div id="sizeBox"><label class="lab" for="size">筆刷大小<output id="sizeOut"></output></label><input type="range" id="size" min="1" max="40" value="8"></div>
+  </div>
+  <p class="note">證件、帳號、密碼請用「純色遮蓋」，模糊的文字可能被還原。</p>
+  <fieldset id="grainBox"><legend>整張照片的顆粒</legend>
+  <div class="opts" id="grainStyles">
+   <label><input type="radio" name="grainStyle" value="none" checked><span>無</span></label>
+   <label><input type="radio" name="grainStyle" value="film"><span>一般顆粒</span></label>
+   <label><input type="radio" name="grainStyle" value="grainy"><span>IG Grainy</span></label>
+  </div>
+  <div class="pair" id="grainOpts" hidden>
+   <div><label class="lab" for="grain">顆粒感<output id="grainOut"></output></label><input type="range" id="grain" min="0" max="100" value="0"></div>
+   <div><label class="lab" for="grainSize">顆粒大小<output id="grainSizeOut"></output></label><input type="range" id="grainSize" min="1" max="10" value="3"></div>
+  </div></fieldset>
+ </aside>
+</main>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="ring"></div>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const view = $('view'), vctx = view.getContext('2d');
+const MAX_PIXELS = 16000000;   // iOS Safari 的 canvas 上限約 1670 萬像素
+const MAX_UNDO = 40;
+let orig, cur, cctx, W = 0, H = 0, fileName = '照片', fileType = 'image/png';
+let undoList = [], redoList = [], sourceId = 0, cacheId = 0, dirty = false;
+let scale = 1, fitted = true, stroke = null, cache = {key: ''}, warmTimer, loadId = 0, grainTouched = false;
+
+const newCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const picked = name => document.querySelector(`input[name=${name}]:checked`).value;
+const longSide = () => Math.max(W, H);
+const brushPx = () => Math.max(2, longSide() * $('size').value / 200);
+const strengthPx = () => Math.max(3, Math.round(longSide() * $('strength').value / 1000));
+
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3500);
+}
+
+/* ---------- 效果 ---------- */
+// 每 n×n 像素取平均，縮成小圖（顏色依透明度加權）
+function reduce(src, n) {
+  const w = src.width, h = src.height, sw = Math.ceil(w / n), sh = Math.ceil(h / n);
+  const d = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = new Float32Array(sw * sh * 4), count = new Uint32Array(sw * sh);
+  for (let y = 0, i = 0; y < h; y++) {
+    const row = Math.floor(y / n) * sw;
+    for (let x = 0; x < w; x++, i += 4) {
+      const b = row + Math.floor(x / n), o = b * 4, a = d[i + 3];
+      out[o] += d[i] * a; out[o + 1] += d[i + 1] * a; out[o + 2] += d[i + 2] * a; out[o + 3] += a;
+      count[b]++;
+    }
+  }
+  for (let b = 0; b < count.length; b++) for (let k = 0; k < 4; k++) out[b * 4 + k] /= count[b];
+  return {w: sw, h: sh, data: out};
+}
+function toCanvas(s) {
+  const c = newCanvas(s.w, s.h), x = c.getContext('2d'), im = x.createImageData(s.w, s.h), d = s.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] || 1;
+    im.data[i] = d[i] / a; im.data[i + 1] = d[i + 1] / a; im.data[i + 2] = d[i + 2] / a; im.data[i + 3] = d[i + 3];
+  }
+  x.putImageData(im, 0, 0);
+  return c;
+}
+function enlarge(small, n, smooth) {
+  const c = newCanvas(W, H), x = c.getContext('2d');
+  x.imageSmoothingEnabled = smooth; x.imageSmoothingQuality = 'high';
+  x.drawImage(small, 0, 0, small.width * n, small.height * n);
+  return c;
+}
+// 單方向的方框模糊；stride 是同一條線上相鄰像素的距離
+function boxPass(src, dst, lines, len, lineStride, stride, r) {
+  const div = 2 * r + 1;
+  for (let l = 0; l < lines; l++) for (let k = 0; k < 4; k++) {
+    const base = l * lineStride + k, at = i => src[base + Math.min(len - 1, Math.max(0, i)) * stride];
+    let sum = 0;
+    for (let i = -r; i <= r; i++) sum += at(i);
+    for (let i = 0; i < len; i++) { dst[base + i * stride] = sum / div; sum += at(i + r + 1) - at(i - r); }
+  }
+}
+// 不用 ctx.filter，因為 Safari 不一定支援
+function blurred(src, radius) {
+  const n = Math.max(1, Math.floor(radius / 5)), s = reduce(src, n), r = Math.max(1, Math.round(radius / n));
+  let a = s.data, b = new Float32Array(a.length);
+  for (let p = 0; p < 3; p++) {
+    boxPass(a, b, s.h, s.w, s.w * 4, 4, r);
+    boxPass(b, a, s.w, s.h, 4, s.w * 4, r);
+  }
+  return enlarge(toCanvas(s), n, true);
+}
+function frosted(src, radius) {
+  const c = blurred(src, Math.max(2, radius * .5)), x = c.getContext('2d');
+  const im = x.getImageData(0, 0, W, H), out = x.createImageData(W, H);
+  const from = new Uint32Array(im.data.buffer), to = new Uint32Array(out.data.buffer), span = radius * 2;
+  for (let y = 0, i = 0; y < H; y++) for (let px = 0; px < W; px++, i++) {
+    const sx = Math.min(W - 1, Math.max(0, px + Math.round((Math.random() - .5) * span)));
+    const sy = Math.min(H - 1, Math.max(0, y + Math.round((Math.random() - .5) * span)));
+    to[i] = from[sy * W + sx];
+  }
+  x.putImageData(out, 0, 0);
+  return c;
+}
+// 效果以換工具或調強度時的畫面為來源，所以在已遮蓋處再塗模糊不會讓原圖露出來。
+// 同一層的各筆共用同一份結果，重疊或中途斷筆都不會重複模糊；
+// 純色遮蓋、或復原到更早的步驟後，sourceId 會改變，強制重新計算
+function getPaint() {
+  const effect = picked('effect');
+  if (effect === 'solid') return $('color').value;
+  const key = [effect, effect === 'restore' ? loadId : sourceId + '/' + $('strength').value].join('/');
+  if (cache.key !== key) {
+    const px = strengthPx();
+    const c = effect === 'restore' ? orig
+      : effect === 'mosaic' ? enlarge(toCanvas(reduce(cur, px)), px, false)
+      : effect === 'blur' ? blurred(cur, px) : frosted(cur, px);
+    cache = {key, id: ++cacheId, paint: vctx.createPattern(c, 'no-repeat')};
+  }
+  return cache.paint;
+}
+// 閒置時先算好，下筆才不會頓
+function warm() { clearTimeout(warmTimer); warmTimer = setTimeout(() => { if (orig && !stroke) getPaint(); }, 150); }
+
+/* ---------- 繪製 ---------- */
+function tracePath(ctx, s) {
+  const p = s.pts, a = p[0], b = p[p.length - 1];
+  ctx.beginPath();
+  if (s.shape === 'rect') ctx.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  else if (s.shape === 'ellipse') ctx.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(a.x - b.x) / 2, Math.abs(a.y - b.y) / 2, 0, 0, Math.PI * 2);
+  else { ctx.moveTo(a.x, a.y); for (const q of p) ctx.lineTo(q.x, q.y); if (s.shape === 'lasso') ctx.closePath(); }
+}
+// 先把整筆畫成遮罩，再一次疊上去。不能直接用 lighter 描線：
+// Safari 會把點數多的長筆畫拆段繪製，自我交疊處會重複相加而過亮
+let layer;
+function paintStroke(ctx, s) {
+  const b = bounds(s);
+  if (!b) return;
+  if (!layer || layer.width !== W || layer.height !== H) layer = newCanvas(W, H);
+  const x = layer.getContext('2d');
+  x.save();
+  x.beginPath(); x.rect(b.x, b.y, b.w, b.h); x.clip();
+  x.clearRect(b.x, b.y, b.w, b.h);
+  tracePath(x, s);
+  if (s.shape === 'brush') { x.lineWidth = s.size; x.lineCap = x.lineJoin = 'round'; x.stroke(); } else x.fill();
+  const put = op => { ctx.globalCompositeOperation = op; ctx.drawImage(layer, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h); };
+  ctx.save();
+  put('destination-out');   // 先挖空再填入，半透明圖片才不會透出底下的原圖
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = s.paint; x.fillRect(b.x, b.y, b.w, b.h);
+  put('lighter');
+  ctx.restore(); x.restore();
+}
+function bounds(s) {
+  const pad = (s.shape === 'brush' ? s.size / 2 : 0) + 2;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of s.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
+  x1 = Math.min(W, Math.ceil(x1 + pad)); y1 = Math.min(H, Math.ceil(y1 + pad));
+  return x1 > x0 && y1 > y0 ? {x: x0, y: y0, w: x1 - x0, h: y1 - y0} : null;
+}
+function show(src) { vctx.clearRect(0, 0, W, H); vctx.drawImage(src, 0, 0); }
+// 顆粒是獨立圖層，只在顯示和儲存時疊上，不會改到底下的照片與馬賽克
+let noiseTile;
+function makeNoise() {
+  const n = 1024, c = newCanvas(n, n), x = c.getContext('2d'), im = x.createImageData(n, n), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 110;   // 近似常態分布
+    d[i] = d[i + 1] = d[i + 2] = 128 + g; d[i + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  return c;
+}
+// IG Grainy：依實際套用前後的照片量測
+// 顆粒標準差約 5.5（0–255），各亮度一致、近乎黑白、1 像素大小（以 IG 寬 1179 計），另有稀疏小白點
+let grainyTiles;
+function makeGrainy() {
+  const n = 1024, a = newCanvas(n, n), b = newCanvas(n, n), ax = a.getContext('2d'), bx = b.getContext('2d');
+  const plus = ax.createImageData(n, n), minus = bx.createImageData(n, n);
+  const gauss = sd => sd * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+  for (let i = 0; i < plus.data.length; i += 4) {
+    const g = gauss(5.4);
+    for (let k = 0; k < 3; k++) { const v = Math.round(g + gauss(1.25)); plus.data[i + k] = Math.max(0, v); minus.data[i + k] = Math.max(0, -v); }
+    plus.data[i + 3] = minus.data[i + 3] = 255;
+  }
+  for (let j = 0; j < 135; j++) {
+    let x = Math.random() * n | 0, y = Math.random() * n | 0;
+    const v = 30 + Math.random() * 20;
+    for (let c = 1 + Math.random() * 4 | 0; c > 0; c--) {
+      const i = (y * n + x) * 4;
+      for (let k = 0; k < 3; k++) { plus.data[i + k] = v; minus.data[i + k] = 0; }
+      y = (y + 1) % n; if (Math.random() < .3) x = (x + 1) % n;
+    }
+  }
+  ax.putImageData(plus, 0, 0); bx.putImageData(minus, 0, 0);
+  return [a, b];
+}
+function addGrainy(ctx, amount) {
+  grainyTiles ||= makeGrainy();
+  const k = Math.max(1, Math.min(W, H) / 1179 * $('grainSize').value / 3);
+  ctx.save();
+  ctx.globalAlpha = amount;
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(248,245,241)'; ctx.fillRect(0, 0, W, H);   // 略暗、藍色略少
+  ctx.imageSmoothingEnabled = false; ctx.scale(k, k);
+  // canvas 沒有「減去」模式，用 difference 代替
+  ['lighter', 'difference'].forEach((op, i) => {
+    ctx.globalCompositeOperation = op; ctx.fillStyle = ctx.createPattern(grainyTiles[i], 'repeat');
+    ctx.fillRect(0, 0, W / k, H / k);
+  });
+  ctx.restore();
+}
+function addFilm(ctx, amount) {
+  noiseTile ||= makeNoise();
+  const k = Math.max(1, longSide() / 3200 * $('grainSize').value);
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = amount;
+  ctx.fillStyle = ctx.createPattern(noiseTile, 'repeat');
+  ctx.scale(k, k); ctx.fillRect(0, 0, W / k, H / k);
+  ctx.restore();
+}
+function addGrain(ctx) {
+  const amount = $('grain').value / 100;
+  if (!amount) return;
+  (picked('grainStyle') === 'grainy' ? addGrainy : addFilm)(ctx, amount);
+  if (fileType === 'image/png') {   // 透明的地方維持透明
+    ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(cur, 0, 0); ctx.restore();
+  }
+}
+function showCur() { show(cur); addGrain(vctx); }
+function drawLive() {
+  if (!stroke) return;
+  stroke.queued = false;
+  show(cur); paintStroke(vctx, stroke); addGrain(vctx);
+  if (stroke.shape !== 'brush') {
+    vctx.save(); tracePath(vctx, stroke);
+    vctx.lineWidth = 3 / scale; vctx.strokeStyle = '#000'; vctx.stroke();
+    vctx.lineWidth = 1.5 / scale; vctx.strokeStyle = '#fff'; vctx.stroke();
+    vctx.restore();
+  }
+}
+function grab(b) { const c = newCanvas(b.w, b.h); c.getContext('2d').drawImage(cur, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h); return c; }
+function commit() {
+  const s = stroke; stroke = null;
+  const b = bounds(s), a = s.pts[0], z = s.pts[s.pts.length - 1];
+  const tooSmall = s.shape === 'lasso' ? s.pts.length < 3 : s.shape !== 'brush' && (Math.abs(a.x - z.x) < 2 || Math.abs(a.y - z.y) < 2);
+  if (b && !tooSmall) {
+    const before = grab(b);
+    paintStroke(cctx, s);
+    undoList.push({b, before, after: grab(b), series: s.series});
+    if (!s.series) sourceId++;
+    if (undoList.length > MAX_UNDO) undoList.shift();
+    redoList = []; changed();
+  }
+  showCur();
+}
+function changed() {
+  dirty = true;
+  $('undo').disabled = !undoList.length; $('redo').disabled = !redoList.length;
+  warm();
+}
+function step(from, to, which) {
+  if (stroke || !from.length) return;
+  const e = from.pop(); to.push(e);
+  if (e.series !== cache.id) sourceId++;
+  cctx.clearRect(e.b.x, e.b.y, e.b.w, e.b.h);
+  cctx.drawImage(e[which], e.b.x, e.b.y);
+  changed(); showCur();
+}
+const undo = () => step(undoList, redoList, 'before'), redo = () => step(redoList, undoList, 'after');
+
+/* ---------- 縮放 ---------- */
+function fitScale() { const r = $('scroll').getBoundingClientRect(); return Math.min((r.width - 32) / W, (r.height - 32) / H, 1); }
+function setScale(s, cx, cy) {
+  const box = $('scroll'), sr = box.getBoundingClientRect();
+  if (cx === undefined) { cx = sr.left + sr.width / 2; cy = sr.top + sr.height / 2; }
+  const r = view.getBoundingClientRect(), fx = (cx - r.left) / scale, fy = (cy - r.top) / scale;
+  const min = Math.min(fitScale(), 1);
+  scale = Math.min(Math.max(s, min), Math.max(8, min)); fitted = scale <= min;
+  view.style.width = W * scale + 'px'; view.style.height = H * scale + 'px';
+  const n = view.getBoundingClientRect();
+  box.scrollLeft += n.left + fx * scale - cx; box.scrollTop += n.top + fy * scale - cy;
+  $('zfit').textContent = Math.round(scale * 100) + '%';
+}
+$('zin').onclick = () => setScale(scale * 1.4);
+$('zout').onclick = () => setScale(scale / 1.4);
+$('zfit').onclick = () => setScale(fitScale());
+new ResizeObserver(() => { if (orig) setScale(fitted ? fitScale() : scale); }).observe($('scroll'));
+$('scroll').addEventListener('wheel', e => {
+  if (!orig || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); setScale(scale * Math.exp(-e.deltaY * .01), e.clientX, e.clientY);
+}, {passive: false});
+
+/* ---------- 指標操作 ---------- */
+const touches = new Map(); let pinch = null;
+const toImage = e => { const r = view.getBoundingClientRect(); return {x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height}; };
+const pinchState = () => { const [a, b] = [...touches.values()]; return {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}; };
+// 取色：平均 5×5 像素，避免剛好點到雜點；從不含顆粒的畫面取
+let picking = false;
+function colorAt(e) {
+  const p = toImage(e), n = Math.min(5, W, H);
+  const x = Math.min(W - n, Math.max(0, Math.round(p.x - n / 2))), y = Math.min(H - n, Math.max(0, Math.round(p.y - n / 2)));
+  const d = cctx.getImageData(x, y, n, n).data, sum = [0, 0, 0]; let a = 0;
+  for (let i = 0; i < d.length; i += 4) { for (let k = 0; k < 3; k++) sum[k] += d[i + k] * d[i + 3]; a += d[i + 3]; }
+  return '#' + sum.map(v => Math.round(v / (a || 1)).toString(16).padStart(2, '0')).join('');
+}
+function setPicking(on) {
+  picking = on; $('pick').setAttribute('aria-pressed', on); $('pick').textContent = on ? '點照片選顏色' : '從照片取色';
+  view.classList.toggle('brush', !on && picked('shape') === 'brush'); ring();
+}
+function ring(e) {
+  $('ring').style.background = '';
+  if (picking && e && !pinch) {   // 色塊放在指尖上方，才不會被手指擋住
+    Object.assign($('ring').style, {display: 'block', width: '48px', height: '48px', left: e.clientX + 'px', top: e.clientY - (e.pointerType === 'mouse' ? 42 : 70) + 'px', background: colorAt(e)});
+    return;
+  }
+  const on = orig && e && picked('shape') === 'brush' && !pinch, el = $('ring');
+  el.style.display = on ? 'block' : 'none';
+  if (on) { el.style.width = el.style.height = brushPx() * scale + 'px'; el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px'; }
+}
+view.addEventListener('pointerdown', e => {
+  if (e.button) return;
+  e.preventDefault();
+  view.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (touches.size === 2) { stroke = null; showCur(); pinch = pinchState(); ring(); return; }
+  if (touches.size > 1 || pinch) return;
+  if (picking) { ring(e); return; }
+  stroke = {id: e.pointerId, shape: picked('shape'), size: brushPx(), paint: getPaint(), pts: [toImage(e)]};
+  stroke.series = typeof stroke.paint === 'string' ? 0 : cache.id;
+  ring(e); drawLive();
+});
+view.addEventListener('pointermove', e => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pinch) {
+    if (touches.size < 2) return;
+    const n = pinchState();
+    $('scroll').scrollLeft -= n.x - pinch.x; $('scroll').scrollTop -= n.y - pinch.y;
+    setScale(scale * n.d / pinch.d, n.x, n.y); pinch = n; return;
+  }
+  ring(e);
+  if (!stroke || stroke.id !== e.pointerId) return;
+  const ev = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  // 略過幾乎沒移動的點，慢慢滑時才不會累積太多點而變慢
+  const gap = stroke.shape === 'brush' ? Math.max(1 / scale, stroke.size / 40) : 1 / scale;
+  for (const c of ev.length ? ev : [e]) {
+    const q = toImage(c), last = stroke.pts[stroke.pts.length - 1];
+    if (Math.hypot(q.x - last.x, q.y - last.y) >= gap) stroke.pts.push(q);
+  }
+  if (!stroke.queued) { stroke.queued = true; requestAnimationFrame(drawLive); }
+});
+function lift(e) {
+  const down = touches.delete(e.pointerId);
+  if (picking && down && !pinch && e.type === 'pointerup') { $('color').value = colorAt(e); setPicking(false); }
+  if (stroke && stroke.id === e.pointerId) {
+    if (e.type === 'pointerup') { stroke.pts.push(toImage(e)); commit(); } else { stroke = null; showCur(); }
+  }
+  if (!touches.size) pinch = null;
+  if (e.pointerType !== 'mouse') ring();
+}
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', lift);
+view.addEventListener('pointerleave', () => { if (!stroke) ring(); });
+
+/* ---------- 開啟與儲存 ---------- */
+async function load(file) {
+  if (!file) return;
+  if (dirty && !confirm('目前的修改還沒儲存，要換成新照片嗎？')) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); }
+  catch { toast('這個檔案打不開，請改用 JPG 或 PNG 圖片'); return; }
+  finally { URL.revokeObjectURL(url); }
+  const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
+  W = Math.max(1, Math.floor(w * k)); H = Math.max(1, Math.floor(h * k));
+  orig = newCanvas(W, H);
+  const o = orig.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(img, 0, 0, W, H);
+  cur = newCanvas(W, H); cctx = cur.getContext('2d'); cctx.drawImage(orig, 0, 0);
+  view.width = W; view.height = H; $('grain').value = 0;
+  document.querySelector('[name=grainStyle][value=none]').checked = true; grainTouched = false;
+  fileName = (file.name || '截圖').replace(/\.[^.]+$/, '');
+  fileType = /jpe?g|hei[cf]/i.test(file.type) ? 'image/jpeg' : 'image/png';
+  showCur();
+  stroke = null; undoList = []; redoList = []; loadId++; cache = {key: ''}; changed(); dirty = false;
+  document.body.classList.remove('empty'); $('empty').hidden = true; $('wrap').hidden = $('zoom').hidden = false;
+  $('save').disabled = $('compare').disabled = $('pick').disabled = false;
+  syncUI(); setScale(fitScale());   // 面板先就定位，才量得到正確的可用空間
+  if (k < 1) toast(`照片太大，已縮成 ${W} × ${H} 處理`);
+}
+$('open').onclick = $('open2').onclick = () => $('file').click();
+$('file').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f) load(f); });
+addEventListener('dragover', e => { e.preventDefault(); $('stage').classList.add('drop'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('stage').classList.remove('drop'); });
+addEventListener('drop', e => { e.preventDefault(); $('stage').classList.remove('drop'); load(e.dataTransfer.files[0]); });
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+// 不用 toBlob：Chrome 會等空閒才執行，可能拖好幾秒，手機分享也會因此逾時
+$('save').onclick = async () => {
+  let out = cur;
+  if (+$('grain').value) { out = newCanvas(W, H); const x = out.getContext('2d'); x.drawImage(cur, 0, 0); addGrain(x); }
+  const data = out.toDataURL(fileType, .93);
+  if (data.length < 20) { toast('儲存失敗，請換一張較小的照片再試'); return; }
+  const blob = await (await fetch(data)).blob();
+  const name = `${fileName}-馬賽克.${fileType === 'image/jpeg' ? 'jpg' : 'png'}`, file = new File([blob], name, {type: fileType});
+  // 手機用分享選單，才能直接存進相簿
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file]}); dirty = false; return; }
+    catch (err) { if (err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  dirty = false; toast('已下載 ' + name);
+};
+
+/* ---------- 介面 ---------- */
+$('pick').onclick = () => setPicking(!picking);
+$('undo').onclick = undo; $('redo').onclick = redo;
+const cmp = $('compare');
+cmp.addEventListener('pointerdown', () => { if (orig && !stroke) show(orig); });
+for (const t of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) cmp.addEventListener(t, () => { if (orig && !stroke) showCur(); });
+cmp.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') show(orig); });
+cmp.addEventListener('keyup', () => showCur());
+cmp.addEventListener('contextmenu', e => e.preventDefault());
+function syncUI() {
+  const effect = picked('effect'), brush = picked('shape') === 'brush';
+  $('strengthBox').hidden = effect === 'solid' || effect === 'restore';
+  $('colorBox').hidden = effect !== 'solid';
+  $('sizeBox').hidden = !brush;
+  $('toolOpts').hidden = effect === 'restore' && !brush;
+  $('grainOpts').hidden = picked('grainStyle') === 'none';
+  if (picking && effect !== 'solid') setPicking(false);
+  view.classList.toggle('brush', brush && !picking);
+  $('strengthOut').textContent = $('strength').value; $('sizeOut').textContent = $('size').value;
+  $('grainOut').textContent = $('grain').value; $('grainSizeOut').textContent = $('grainSize').value;
+  warm();
+}
+// 切換模糊工具或調整強度＝開始新的一層，會疊在目前畫面上；換選取方式或筆刷大小仍是同一層
+$('effects').addEventListener('input', () => { sourceId++; });
+$('strength').addEventListener('input', () => { sourceId++; });
+document.querySelector('aside').addEventListener('input', syncUI);
+// 「無」＝強度 0。強度是 0、或還沒自己調過強度時，換樣式就套用該樣式的預設值
+const GRAIN_DEFAULT = {none: 0, film: 20, grainy: 100};
+$('grain').addEventListener('input', () => { grainTouched = true; });
+$('grainStyles').addEventListener('change', () => {
+  const style = picked('grainStyle');
+  if (style === 'none') grainTouched = false;
+  if (!grainTouched || !+$('grain').value) $('grain').value = GRAIN_DEFAULT[style];
+  syncUI();
+});
+let grainQueued = false;
+$('grainBox').addEventListener('input', () => {
+  if (!orig) return;
+  dirty = true;
+  if (!grainQueued) { grainQueued = true; requestAnimationFrame(() => { grainQueued = false; showCur(); }); }
+});
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); redo(); }
+  else if (k === 'escape' && picking) setPicking(false);
+  else if (k === '[' || k === ']') { $('size').value = +$('size').value + (k === ']' ? 1 : -1); syncUI(); }
+});
+addEventListener('touchstart', () => {}, {passive: true});   // iOS Safari 要有這個才會套用 :active
+syncUI();
+</script>
+</body>
+</html>
